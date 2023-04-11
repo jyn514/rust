@@ -20,6 +20,10 @@ to read and understand the [rustc-dev-guide] before making a contribution. This 
 talks about the different bots in the Rust ecosystem, the Rust development tools,
 bootstrapping, the compiler architecture, source code representation, and more.
 
+Despite the name, the guide is not exclusive to people working on the compiler. It contains
+information about building the standard library; contribution procedures; how to use git; and more,
+which are intended for all contributors to the Rust project.
+
 ## [Getting help](https://rustc-dev-guide.rust-lang.org/getting-started.html#asking-questions)
 
 There are many ways you can get help when you're stuck. Rust has many platforms for this:
