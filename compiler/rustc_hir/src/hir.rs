@@ -807,7 +807,7 @@ pub struct WhereEqPredicate<'hir> {
 /// The parent is trash when the node is a HIR owner.
 #[derive(Clone, Debug)]
 pub struct ParentedNode<'tcx> {
-    pub parent: ItemLocalId,
+    // pub parent: ItemLocalId,
     pub node: Node<'tcx>,
 }
 
@@ -865,7 +865,7 @@ impl fmt::Debug for OwnerNodes<'_> {
                     .nodes
                     .iter_enumerated()
                     .map(|(id, parented_node)| {
-                        let parented_node = parented_node.as_ref().map(|node| node.parent);
+                        // let parented_node = parented_node.as_ref().map(|node| node.parent);
 
                         debug_fn(move |f| write!(f, "({id:?}, {parented_node:?})"))
                     })
@@ -3987,7 +3987,9 @@ mod size_asserts {
     static_assert_size!(Item<'_>, 80);
     static_assert_size!(ItemKind<'_>, 48);
     static_assert_size!(Local<'_>, 64);
+    static_assert_size!(Node<'_>, 16);
     static_assert_size!(Param<'_>, 32);
+    static_assert_size!(ParentedNode<'_>, 16);
     static_assert_size!(Pat<'_>, 72);
     static_assert_size!(Path<'_>, 40);
     static_assert_size!(PathSegment<'_>, 48);

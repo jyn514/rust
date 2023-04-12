@@ -278,11 +278,12 @@ impl<'hir> Map<'hir> {
         if id.local_id == ItemLocalId::from_u32(0) {
             Some(self.tcx.hir_owner_parent(id.owner))
         } else {
-            let owner = self.tcx.hir_owner_nodes(id.owner).as_owner()?;
-            let node = owner.nodes[id.local_id].as_ref()?;
-            let hir_id = HirId { owner: id.owner, local_id: node.parent };
+            // let owner = self.tcx.hir_owner_nodes(id.owner).as_owner()?;
+            // let node = owner.nodes[id.local_id].as_ref()?;
+            let parent = self.tcx.hir_owner_parent(id.owner);
+            let hir_id = HirId { owner: id.owner, local_id: parent.local_id };
             // HIR indexing should have checked that.
-            debug_assert_ne!(id.local_id, node.parent);
+            debug_assert_ne!(id.local_id, parent.local_id);
             Some(hir_id)
         }
     }
