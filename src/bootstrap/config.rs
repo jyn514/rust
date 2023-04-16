@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::str::FromStr;
 
+use crate::Compiler;
 use crate::builder::TaskPath;
 use crate::cache::{Interned, INTERNER};
 use crate::cc_detect::{ndk_compiler, Language};
@@ -1547,6 +1548,21 @@ impl Config {
     /// Return whether we will use a downloaded, pre-compiled version of rustc, or just build from source.
     pub(crate) fn download_rustc(&self) -> bool {
         self.download_rustc_commit().is_some()
+    }
+
+    pub(crate) fn should_download_compiler(&self, compiler: Compiler) -> bool {
+        self.should_download_compiler_component(compiler.stage, compiler.host)
+    }
+
+    // NOTE: we intentionally take `target` and not `Compiler`, because this check should be done
+    // *before* the compiler is built (and to allow the same check for `Std`).
+    pub(crate) fn should_download_compiler_component(&self, stage: u32, target: TargetSelection) -> bool {
+        // NOTE: the ABI of the beta compiler is different from the ABI of the downloaded compiler,
+        // so its artifacts can't be reused. We also only include artifacts for the host, not any
+        // target. Theoretically, we could download more `rust-std` components, but in practice std
+        // doesn't take long to rebuild and downloading more would prevent people from configuring
+        // std-specific settings.
+        self.download_rustc() && stage > 0 && target == self.build
     }
 
     pub(crate) fn download_rustc_commit(&self) -> Option<&'static str> {

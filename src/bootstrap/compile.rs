@@ -86,9 +86,11 @@ impl Step for Std {
 
         // When using `download-rustc`, we already have artifacts for the host available
         // (they were copied in `impl Step for Sysroot`). Don't recompile them.
-        // NOTE: the ABI of the beta compiler is different from the ABI of the downloaded compiler,
-        // so its artifacts can't be reused.
-        if builder.download_rustc() && compiler.stage != 0 && target == builder.build.build {
+        if builder.config.should_download_compiler_component(compiler.stage, target) {
+            // This is a really weird condition: it looks like
+            // `x build --stage 1 std --host i686-unknown-linux-gnu --target x86_64-unknown-linux-gnu`
+            // from an x86_64 linux host. Hopefully we should never hit it.
+            assert_eq!(compiler.host, builder.config.build, "cross-compiling from non-host target to host target is not supported with `download-rustc`");
             return;
         }
 
@@ -651,7 +653,7 @@ impl Step for Rustc {
 
         // NOTE: the ABI of the beta compiler is different from the ABI of the downloaded compiler,
         // so its artifacts can't be reused.
-        if builder.download_rustc() && compiler.stage != 0 {
+        if builder.config.should_download_compiler_component(compiler.stage, target) {
             // Copy the existing artifacts instead of rebuilding them.
             // NOTE: this path is only taken for tools linking to rustc-dev (including ui-fulldeps tests).
             let sysroot = builder.ensure(Sysroot { compiler });
@@ -1264,7 +1266,7 @@ impl Step for Sysroot {
         let sysroot_dir = |stage| {
             if stage == 0 {
                 host_dir.join("stage0-sysroot")
-            } else if builder.download_rustc() && compiler.stage != builder.top_stage {
+            } else if builder.config.should_download_compiler(compiler) {
                 host_dir.join("ci-rustc-sysroot")
             } else {
                 host_dir.join(format!("stage{}", stage))
@@ -1275,13 +1277,7 @@ impl Step for Sysroot {
         let _ = fs::remove_dir_all(&sysroot);
         t!(fs::create_dir_all(&sysroot));
 
-        // If we're downloading a compiler from CI, we can use the same compiler for all stages other than 0.
-        if builder.download_rustc() && compiler.stage != 0 {
-            assert_eq!(
-                builder.config.build, compiler.host,
-                "Cross-compiling is not yet supported with `download-rustc`",
-            );
-
+        if builder.config.should_download_compiler(compiler) {
             // #102002, cleanup old toolchain folders when using download-rustc so people don't use them by accident.
             for stage in 0..=2 {
                 if stage != compiler.stage {
@@ -1421,7 +1417,8 @@ impl Step for Assemble {
         let build_compiler = builder.compiler(target_compiler.stage - 1, builder.config.build);
 
         // If we're downloading a compiler from CI, we can use the same compiler for all stages other than 0.
-        if builder.download_rustc() {
+        // TODO: this looks wrong, it should check the stage/target/host
+        if builder.config.should_download_compiler(target_compiler) {
             let sysroot = builder.ensure(Sysroot { compiler: target_compiler });
             // Ensure that `libLLVM.so` ends up in the newly created target directory,
             // so that tools using `rustc_private` can use it.
