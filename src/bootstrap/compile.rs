@@ -88,9 +88,9 @@ impl Step for Std {
         // (they were copied in `impl Step for Sysroot`). Don't recompile them.
         // NOTE: the ABI of the beta compiler is different from the ABI of the downloaded compiler,
         // so its artifacts can't be reused.
-        if builder.download_rustc() && compiler.stage != 0 && target == builder.build.build {
-            return;
-        }
+        // if builder.download_rustc() && compiler.stage != 0 && target == builder.build.build {
+        //     return;
+        // }
 
         if builder.config.keep_stage.contains(&compiler.stage)
             || builder.config.keep_stage_std.contains(&compiler.stage)

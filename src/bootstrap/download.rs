@@ -410,7 +410,7 @@ impl Config {
 
         let date = &self.stage0_metadata.compiler.date;
         let version = &self.stage0_metadata.compiler.version;
-        let extra_components = ["cargo"];
+        let extra_components = ["rust-std", "cargo"];
 
         let download_beta_component = |config: &Config, filename, prefix: &_, date: &_| {
             config.download_component(DownloadSource::Dist, filename, prefix, date, "stage0")
@@ -443,15 +443,17 @@ impl Config {
             if bin_root.exists() {
                 t!(fs::remove_dir_all(&bin_root));
             }
-            let filename = format!("rust-std-{version}-{host}.tar.xz");
-            let pattern = format!("rust-std-{host}");
-            download_component(self, filename, &pattern, stamp_key);
             let filename = format!("rustc-{version}-{host}.tar.xz");
             download_component(self, filename, "rustc", stamp_key);
 
-            for component in extra_components {
+            for &component in extra_components {
                 let filename = format!("{component}-{version}-{host}.tar.xz");
-                download_component(self, filename, component, stamp_key);
+                let pattern = if component == "rust-std" {
+                    format!("{component}-{host}")
+                } else {
+                    component.to_string()
+                };
+                download_component(self, filename, &pattern, stamp_key);
             }
 
             if self.should_fix_bins_and_dylibs() {
