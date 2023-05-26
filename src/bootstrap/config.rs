@@ -38,6 +38,16 @@ macro_rules! check_ci_llvm {
     };
 }
 
+macro_rules! check_ci_rustc {
+    ($name:expr) => {
+        assert!(
+            $name.is_none(),
+            "setting {} is incompatible with download-ci-rust.",
+            stringify!($name)
+        );
+    };
+}
+
 #[derive(Clone, Default)]
 pub enum DryRun {
     /// This isn't a dry run.
@@ -1208,6 +1218,31 @@ impl Config {
         let mut omit_git_hash = None;
 
         if let Some(rust) = toml.rust {
+            config.download_rustc_commit = config.download_ci_rustc_commit(rust.download_rustc);
+            // This list is incomplete, please help by expanding it!
+            if config.download_rustc_commit.is_some() {
+                check_ci_rustc!(rust.debug);
+                check_ci_rustc!(rust.debug_assertions);
+                check_ci_rustc!(rust.debug_assertions_std);
+                check_ci_rustc!(rust.overflow_checks);
+                check_ci_rustc!(rust.overflow_checks_std);
+                check_ci_rustc!(rust.debug_logging);
+                check_ci_rustc!(rust.debuginfo_level);
+                check_ci_rustc!(rust.debuginfo_level_rustc);
+                check_ci_rustc!(rust.debuginfo_level_std);
+                check_ci_rustc!(rust.optimize);
+                check_ci_rustc!(rust.split_debuginfo);
+                check_ci_rustc!(rust.new_symbol_mangling);
+                check_ci_rustc!(rust.jemalloc);
+                check_ci_rustc!(rust.parallel_compiler);
+                check_ci_rustc!(rust.channel); // breaks rustdoc tests
+                // it might be reasonable not to ban these? they don't have an effect, but I'd
+                // expect people using them to know that and not want to comment the option out ...
+                check_ci_rustc!(rust.omit_git_hash);
+                check_ci_rustc!(rust.description);
+                check_ci_rustc!(rust.remap_debuginfo);
+            }
+
             debug = rust.debug;
             debug_assertions = rust.debug_assertions;
             debug_assertions_std = rust.debug_assertions_std;
@@ -1219,6 +1254,7 @@ impl Config {
             debuginfo_level_std = rust.debuginfo_level_std;
             debuginfo_level_tools = rust.debuginfo_level_tools;
             debuginfo_level_tests = rust.debuginfo_level_tests;
+
             config.rust_split_debuginfo = rust
                 .split_debuginfo
                 .as_deref()
@@ -1275,8 +1311,6 @@ impl Config {
             config.rust_codegen_units_std = rust.codegen_units_std.map(threads_from_config);
             config.rust_profile_use = flags.rust_profile_use.or(rust.profile_use);
             config.rust_profile_generate = flags.rust_profile_generate.or(rust.profile_generate);
-            config.download_rustc_commit = config.download_ci_rustc_commit(rust.download_rustc);
-
             config.rust_lto = rust
                 .lto
                 .as_deref()
