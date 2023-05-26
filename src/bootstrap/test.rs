@@ -17,6 +17,7 @@ use crate::builder::{Builder, Compiler, Kind, RunConfig, ShouldRun, Step};
 use crate::cache::Interned;
 use crate::cache::INTERNER;
 use crate::compile;
+use crate::compile::make_run_crates;
 use crate::config::TargetSelection;
 use crate::dist;
 use crate::doc::DocumentationFormat;
@@ -2182,19 +2183,17 @@ impl Step for Crate {
     const DEFAULT: bool = true;
 
     fn should_run(run: ShouldRun<'_>) -> ShouldRun<'_> {
-        run.crate_or_deps("sysroot")
+        run.crate_or_deps("sysroot").path("library")
     }
 
     fn make_run(run: RunConfig<'_>) {
         let builder = run.builder;
         let host = run.build_triple();
         let compiler = builder.compiler_for(builder.top_stage, host, host);
-        let crates = run
-            .paths
-            .iter()
-            .map(|p| builder.crate_paths[&p.assert_single_path().path].clone())
-            .collect();
-
+        let mut crates: Vec<_> = make_run_crates(&run, "library").iter().map(|krate| INTERNER.intern_str(krate)).collect();
+        if crates.is_empty() {
+            crates = builder.in_tree_crates("sysroot", None).into_iter().map(|krate| krate.name).collect();
+        }
         builder.ensure(Crate { compiler, target: run.target, mode: Mode::Std, crates });
     }
 
@@ -2235,11 +2234,11 @@ impl Step for Crate {
         let _guard = builder.msg(
             builder.kind,
             compiler.stage,
-            crate_description(&self.crates),
+            format!("library{}", crate_description(&self.crates)),
             compiler.host,
             target,
         );
-        run_cargo_test(cargo, &[], &self.crates, &self.crates[0], compiler, target, builder);
+        run_cargo_test(cargo, &[], &self.crates, "sysroot", compiler, target, builder);
     }
 }
 
