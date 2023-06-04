@@ -187,30 +187,6 @@ def is_value_list(key):
             return True
     return False
 
-if '--help' in sys.argv or '-h' in sys.argv:
-    print('Usage: ./configure [options]')
-    print('')
-    print('Options')
-    for option in options:
-        if 'android' in option.name:
-            # no one needs to know about these obscure options
-            continue
-        if option.value:
-            print('\t{:30} {}'.format('--{}=VAL'.format(option.name), option.desc))
-        else:
-            print('\t{:30} {}'.format('--enable-{}'.format(option.name), option.desc))
-    print('')
-    print('This configure script is a thin configuration shim over the true')
-    print('configuration system, `config.toml`. You can explore the comments')
-    print('in `config.example.toml` next to this configure script to see')
-    print('more information about what each option is. Additionally you can')
-    print('pass `--set` as an argument to set arbitrary key/value pairs')
-    print('in the TOML configuration if desired')
-    print('')
-    print('Also note that all options which take `--enable` can similarly')
-    print('be passed with `--disable-foo` to forcibly disable the option')
-    sys.exit(0)
-
 # Parse all command line arguments into one of these three lists, handling
 # boolean and value-based options separately
 def parse_args(args):
@@ -538,6 +514,30 @@ def quit_if_file_exists(file):
         err("Existing '" + file + "' detected.")
 
 if __name__ == "__main__":
+    if '--help' in sys.argv or '-h' in sys.argv:
+        print('Usage: ./configure [options]')
+        print('')
+        print('Options')
+        for option in options:
+            if 'android' in option.name:
+                # no one needs to know about these obscure options
+                continue
+            if option.value:
+                print('\t{:30} {}'.format('--{}=VAL'.format(option.name), option.desc))
+            else:
+                print('\t{:30} {}'.format('--enable-{}'.format(option.name), option.desc))
+        print('')
+        print('This configure script is a thin configuration shim over the true')
+        print('configuration system, `config.toml`. You can explore the comments')
+        print('in `config.example.toml` next to this configure script to see')
+        print('more information about what each option is. Additionally you can')
+        print('pass `--set` as an argument to set arbitrary key/value pairs')
+        print('in the TOML configuration if desired')
+        print('')
+        print('Also note that all options which take `--enable` can similarly')
+        print('be passed with `--disable-foo` to forcibly disable the option')
+        sys.exit(0)
+
     # If 'config.toml' already exists, exit the script at this point
     quit_if_file_exists('config.toml')
 
