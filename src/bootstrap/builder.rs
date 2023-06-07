@@ -36,9 +36,38 @@ pub use crate::Compiler;
 use clap::ValueEnum;
 use once_cell::sync::{Lazy, OnceCell};
 
+#[derive(Copy, Clone)]
+pub(crate) enum DestinationSysroot {
+    BootstrapSysroot,
+    DevSysroot,
+    DistSysroot,
+    /// `--stage N`, for backwards compat. This does not have a consistent destination.
+    Stage(u8),
+}
+
+impl DestinationSysroot {
+    fn assume_stage(self) -> u8 {
+        match self {
+            Self::Stage(n) => n,
+            _ => todo!("assume_stage needs to go away"),
+        }
+    }
+
+    fn target_stage(self) -> u8 {
+        match self {
+            Self::Stage(_) => todo!("idk lol"),
+            Self::BootstrapSysroot => 0,
+            Self::DevSysroot => 1,
+            Self::DistSysroot => 2,
+        }
+    }
+}
+
+
 pub struct Builder<'a> {
     pub build: &'a Build,
-    pub top_stage: u32,
+    // pub top_stage: u32,
+    pub top_stage: DestinationSysroot,
     pub kind: Kind,
     cache: Cache,
     stack: RefCell<Vec<Box<dyn Any>>>,
