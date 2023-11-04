@@ -29,7 +29,9 @@ mod bin_helpers;
 mod dylib_util;
 
 fn main() {
-    let args = env::args_os().skip(1).collect::<Vec<_>>();
+    // NOTE: skip 2 arguments because we don't respect RUSTC in the environment - we always use RUSTC_REAL instead.
+    // FIXME: We might want to consider removing RUSTC_REAL and setting RUSTC directly?
+    let args = env::args_os().skip(2).collect::<Vec<_>>();
     let arg = |name| args.windows(2).find(|args| args[0] == name).and_then(|args| args[1].to_str());
 
     let verbose = bin_helpers::parse_rustc_verbose();
@@ -50,7 +52,7 @@ fn main() {
         ("RUSTC_REAL", "RUSTC_LIBDIR")
     };
 
-    // todo: kobzol broke #111323 by accident in #116448
+    // FIXME: kobzol broke #111323 by accident in #116448
     let sysroot = env::var_os("RUSTC_SYSROOT").expect("RUSTC_SYSROOT was not set");
     let on_fail = env::var_os("RUSTC_ON_FAIL").map(Command::new);
 
@@ -59,7 +61,13 @@ fn main() {
     let mut dylib_path = dylib_path();
     dylib_path.insert(0, PathBuf::from(&libdir));
 
-    let mut cmd = Command::new(rustc);
+    let mut cmd = if let Some(wrapper) = env::var_os("RUSTC_WRAPPER_REAL") {
+        let mut cmd = Command::new(wrapper);
+        cmd.arg(rustc);
+        cmd
+    } else {
+        Command::new(rustc)
+    };
     cmd.args(&args).env(dylib_path_var(), env::join_paths(&dylib_path).unwrap());
 
     // Get the name of the crate we're compiling, if any.
