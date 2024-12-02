@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::fs::OpenOptions;
 use std::io::Write;
 
+use build_helper::ci::CiEnv;
 use rustfix::{Filter, apply_suggestions, get_suggestions_from_json};
 use tracing::debug;
 
@@ -100,7 +101,7 @@ impl TestCx<'_> {
                 )
             });
 
-            errors += self.compare_output("fixed", &fixed_code, &expected_fixed);
+            errors += self.compare_output("fixed", &fixed_code, &fixed_code, &expected_fixed);
         } else if !expected_fixed.is_empty() {
             panic!(
                 "the `//@ run-rustfix` directive wasn't found but a `*.fixed` \
@@ -116,10 +117,11 @@ impl TestCx<'_> {
                 "To only update this specific test, also pass `--test-args {}`",
                 relative_path_to_file.display(),
             );
-            self.fatal_proc_rec(
-                &format!("{} errors occurred comparing output.", errors),
-                &proc_res,
-            );
+            self.error(&format!("{} errors occurred comparing output.", errors));
+            if self.config.verbose || CiEnv::is_ci() {
+                println!("status: {}\ncommand: {}", proc_res.status, proc_res.cmdline);
+            }
+            std::panic::resume_unwind(Box::new(()));
         }
 
         let expected_errors = errors::load_errors(&self.testpaths.file, self.revision);
