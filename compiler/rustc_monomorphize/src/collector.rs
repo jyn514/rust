@@ -1515,6 +1515,18 @@ impl<'v> RootCollector<'_, 'v> {
         );
 
         self.output.push(create_fn_mono_item(self.tcx, start_instance, DUMMY_SP));
+
+        // Now create a shim for the backtrace item.
+        let Some(backtrace_item) = self.tcx.lang_items().get(LangItem::BacktraceSkippable) else {
+            return;
+        };
+        if !backtrace_item.is_local() {
+            return;
+        }
+        let span = self.tcx.def_span(backtrace_item);
+        // let ty = self.tcx.type_of(backtrace_item).skip_binder();
+        // let backtrace_ty = cx.layout_of(ty).llvm_type(&cx);
+        self.output.push(respan(span, MonoItem::Static(backtrace_item)));
     }
 }
 
