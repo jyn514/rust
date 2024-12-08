@@ -334,7 +334,6 @@ macro_rules! make_mir_visitor {
                     let location = Location::START;
 
                     self.visit_span($(& $mutability)? *callsite_span);
-
                     let ty::Instance { def: callee_def, args: callee_args } = callee;
                     match callee_def {
                         ty::InstanceKind::Item(_def_id) => {}
@@ -356,6 +355,7 @@ macro_rules! make_mir_visitor {
                         ty::InstanceKind::DropGlue(_def_id, Some(ty)) |
                         ty::InstanceKind::CloneShim(_def_id, ty) |
                         ty::InstanceKind::FnPtrAddrShim(_def_id, ty) |
+                        ty::InstanceKind::BacktraceSymbolsShim(_def_id, ty) |
                         ty::InstanceKind::AsyncDropGlueCtorShim(_def_id, Some(ty)) => {
                             // FIXME(eddyb) use a better `TyContext` here.
                             self.visit_ty($(& $mutability)? *ty, TyContext::Location(location));

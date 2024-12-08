@@ -8,7 +8,7 @@ use rustc_data_structures::fx::FxIndexMap;
 use rustc_data_structures::stable_hasher::{Hash128, HashStable, StableHasher, ToStableHashKey};
 use rustc_data_structures::unord::UnordMap;
 use rustc_hir::ItemId;
-use rustc_hir::def_id::{CrateNum, DefId, LOCAL_CRATE};
+use rustc_hir::def_id::{CrateNum, DefId, LOCAL_CRATE, LocalDefId};
 use rustc_index::Idx;
 use rustc_macros::{HashStable, TyDecodable, TyEncodable};
 use rustc_query_system::ich::StableHashingContext;
@@ -47,18 +47,42 @@ pub enum InstantiationMode {
 }
 
 #[derive(PartialEq, Eq, Clone, Copy, Debug, Hash, HashStable, TyEncodable, TyDecodable)]
+pub enum StaticKind {
+    Item(DefId),
+    /// `std::sys::backtrace::__rust_short_backtrace_symbols`.
+    ///
+    /// The `LocalDefId` is for the `backtrace_skippable` lang item.
+    BacktraceSymbolsShim(DefId),
+}
+
+impl StaticKind {
+    pub fn def_id(self) -> DefId {
+        match self {
+            StaticKind::Item(def_id) | StaticKind::BacktraceSymbolsShim(def_id) => def_id,
+        }
+    }
+}
+
+#[derive(PartialEq, Eq, Clone, Copy, Debug, Hash, HashStable, TyEncodable, TyDecodable)]
 pub enum MonoItem<'tcx> {
     Fn(Instance<'tcx>),
-    Static(DefId),
+    Static(StaticKind),
     GlobalAsm(ItemId),
 }
 
 impl<'tcx> MonoItem<'tcx> {
+    pub fn user_static(def_id: DefId) -> Self {
+        Self::Static(StaticKind::Item(def_id))
+    }
+
     /// Returns `true` if the mono item is user-defined (i.e. not compiler-generated, like shims).
     pub fn is_user_defined(&self) -> bool {
         match *self {
-            MonoItem::Fn(instance) => matches!(instance.def, InstanceKind::Item(..)),
-            MonoItem::Static(..) | MonoItem::GlobalAsm(..) => true,
+            MonoItem::Fn(instance) => {
+                matches!(instance.def, InstanceKind::Item(..))
+            }
+            MonoItem::Static(instance) => matches!(instance, StaticKind::Item(..)),
+            MonoItem::GlobalAsm(..) => true,
         }
     }
 
@@ -83,7 +107,7 @@ impl<'tcx> MonoItem<'tcx> {
     pub fn symbol_name(&self, tcx: TyCtxt<'tcx>) -> SymbolName<'tcx> {
         match *self {
             MonoItem::Fn(instance) => tcx.symbol_name(instance),
-            MonoItem::Static(def_id) => tcx.symbol_name(Instance::mono(tcx, def_id)),
+            MonoItem::Static(kind) => tcx.symbol_name(Instance::mono(tcx, kind.def_id())),
             MonoItem::GlobalAsm(item_id) => {
                 SymbolName::new(tcx, &format!("global_asm_{:?}", item_id.owner_id))
             }
@@ -144,7 +168,7 @@ impl<'tcx> MonoItem<'tcx> {
     pub fn explicit_linkage(&self, tcx: TyCtxt<'tcx>) -> Option<Linkage> {
         let def_id = match *self {
             MonoItem::Fn(ref instance) => instance.def_id(),
-            MonoItem::Static(def_id) => def_id,
+            MonoItem::Static(kind) => kind.def_id(),
             MonoItem::GlobalAsm(..) => return None,
         };
 
@@ -181,7 +205,7 @@ impl<'tcx> MonoItem<'tcx> {
         debug!("is_instantiable({:?})", self);
         let (def_id, args) = match *self {
             MonoItem::Fn(ref instance) => (instance.def_id(), instance.args),
-            MonoItem::Static(def_id) => (def_id, GenericArgs::empty()),
+            MonoItem::Static(kind) => (kind.def_id(), GenericArgs::empty()),
             // global asm never has predicates
             MonoItem::GlobalAsm(..) => return true,
         };
@@ -192,7 +216,7 @@ impl<'tcx> MonoItem<'tcx> {
     pub fn local_span(&self, tcx: TyCtxt<'tcx>) -> Option<Span> {
         match *self {
             MonoItem::Fn(Instance { def, .. }) => def.def_id().as_local(),
-            MonoItem::Static(def_id) => def_id.as_local(),
+            MonoItem::Static(kind) => kind.def_id().as_local(),
             MonoItem::GlobalAsm(item_id) => Some(item_id.owner_id.def_id),
         }
         .map(|def_id| tcx.def_span(def_id))
@@ -207,7 +231,7 @@ impl<'tcx> MonoItem<'tcx> {
     pub fn krate(&self) -> CrateNum {
         match self {
             MonoItem::Fn(ref instance) => instance.def_id().krate,
-            MonoItem::Static(def_id) => def_id.krate,
+            MonoItem::Static(kind) => kind.def_id().krate,
             MonoItem::GlobalAsm(..) => LOCAL_CRATE,
         }
     }
@@ -216,7 +240,7 @@ impl<'tcx> MonoItem<'tcx> {
     pub fn def_id(&self) -> DefId {
         match *self {
             MonoItem::Fn(Instance { def, .. }) => def.def_id(),
-            MonoItem::Static(def_id) => def_id,
+            MonoItem::Static(kind) => kind.def_id(),
             MonoItem::GlobalAsm(item_id) => item_id.owner_id.to_def_id(),
         }
     }
@@ -226,8 +250,8 @@ impl<'tcx> fmt::Display for MonoItem<'tcx> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             MonoItem::Fn(instance) => write!(f, "fn {instance}"),
-            MonoItem::Static(def_id) => {
-                write!(f, "static {}", Instance::new(def_id, GenericArgs::empty()))
+            MonoItem::Static(kind) => {
+                write!(f, "static {}", Instance::new(kind.def_id(), GenericArgs::empty()))
             }
             MonoItem::GlobalAsm(..) => write!(f, "global_asm"),
         }
@@ -422,10 +446,11 @@ impl<'tcx> CodegenUnit<'tcx> {
                             | InstanceKind::CloneShim(..)
                             | InstanceKind::ThreadLocalShim(..)
                             | InstanceKind::FnPtrAddrShim(..)
+                            | InstanceKind::BacktraceSymbolsShim(..)
                             | InstanceKind::AsyncDropGlueCtorShim(..) => None,
                         }
                     }
-                    MonoItem::Static(def_id) => def_id.as_local().map(Idx::index),
+                    MonoItem::Static(kind) => kind.def_id().as_local().map(Idx::index),
                     MonoItem::GlobalAsm(item_id) => Some(item_id.owner_id.def_id.index()),
                 },
                 item.symbol_name(tcx),

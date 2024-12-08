@@ -625,6 +625,7 @@ fn characteristic_def_id_of_mono_item<'tcx>(
         MonoItem::Fn(instance) => {
             let def_id = match instance.def {
                 ty::InstanceKind::Item(def) => def,
+                ty::InstanceKind::BacktraceSymbolsShim(..) => bug!("statics are not functions"),
                 ty::InstanceKind::VTableShim(..)
                 | ty::InstanceKind::ReifyShim(..)
                 | ty::InstanceKind::FnPtrShim(..)
@@ -678,7 +679,7 @@ fn characteristic_def_id_of_mono_item<'tcx>(
 
             Some(def_id)
         }
-        MonoItem::Static(def_id) => Some(def_id),
+        MonoItem::Static(kind) => Some(kind.def_id()),
         MonoItem::GlobalAsm(item_id) => Some(item_id.owner_id.to_def_id()),
     }
 }
@@ -783,7 +784,9 @@ fn mono_item_visibility<'tcx>(
         MonoItem::Fn(instance) => instance,
 
         // Misc handling for generics and such, but otherwise:
-        MonoItem::Static(def_id) => return static_visibility(tcx, can_be_internalized, *def_id),
+        MonoItem::Static(kind) => {
+            return static_visibility(tcx, can_be_internalized, kind.def_id());
+        }
         MonoItem::GlobalAsm(item_id) => {
             return static_visibility(tcx, can_be_internalized, item_id.owner_id.to_def_id());
         }
@@ -1175,7 +1178,7 @@ fn collect_and_partition_mono_items(tcx: TyCtxt<'_>, (): ()) -> (&DefIdSet, &[Co
         .iter()
         .filter_map(|mono_item| match *mono_item {
             MonoItem::Fn(ref instance) => Some(instance.def_id()),
-            MonoItem::Static(def_id) => Some(def_id),
+            MonoItem::Static(kind) => Some(kind.def_id()),
             _ => None,
         })
         .collect();

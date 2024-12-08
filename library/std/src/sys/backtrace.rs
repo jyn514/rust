@@ -57,8 +57,8 @@ extern "Rust" {
     // #[lang = "short_backtrace_syms"]
     // fn rust_short_backtrace_symbols() -> !;
 
-    // #[unsafe(export_name = "rust_short_backtrace_symbols")]
-    static rust_short_backtrace_symbols: &'static [BacktraceSkippable];
+    // #[unsafe(export_name = "__rust_short_backtrace_symbols")]
+    static __rust_short_backtrace_symbols: &'static [BacktraceSkippable];
 }
 
 unsafe fn _print_fmt(fmt: &mut fmt::Formatter<'_>, print_fmt: PrintFmt) -> fmt::Result {
@@ -69,7 +69,7 @@ unsafe fn _print_fmt(fmt: &mut fmt::Formatter<'_>, print_fmt: PrintFmt) -> fmt::
         let frame_addr = frame.symbol_address() as *const ();
         // SAFETY: this symbol is private and anyone who can read or write it is already doing massive crimes.
         // SAFETY: we know that *we* never write to this symbol, so reading it is ok, even from multiple threads.
-        for item in unsafe { rust_short_backtrace_symbols } {
+        for item in unsafe { __rust_short_backtrace_symbols } {
             match *item {
                 BacktraceSkippable::Fn(addr) => if frame_addr == addr { return ControlFlow::Break(()) },
                 BacktraceSkippable::SkipAllStart(addr) => if frame_addr == addr {

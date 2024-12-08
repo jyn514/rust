@@ -173,6 +173,10 @@ pub enum InstanceKind<'tcx> {
     /// The `DefId` is for `core::future::async_drop::async_drop_in_place`, the `Ty`
     /// is the type `T`.
     AsyncDropGlueCtorShim(DefId, Option<Ty<'tcx>>),
+    /// `std::sys::backtrace::__rust_short_backtrace_symbols`.
+    ///
+    /// The `DefId` is for the `backtrace_skippable` lang item.
+    BacktraceSymbolsShim(DefId, Ty<'tcx>),
 }
 
 impl<'tcx> Instance<'tcx> {
@@ -247,6 +251,7 @@ impl<'tcx> InstanceKind<'tcx> {
             | InstanceKind::DropGlue(def_id, _)
             | InstanceKind::CloneShim(def_id, _)
             | InstanceKind::FnPtrAddrShim(def_id, _)
+            | InstanceKind::BacktraceSymbolsShim(def_id, _)
             | InstanceKind::AsyncDropGlueCtorShim(def_id, _) => def_id,
         }
     }
@@ -268,6 +273,10 @@ impl<'tcx> InstanceKind<'tcx> {
             | InstanceKind::DropGlue(..)
             | InstanceKind::AsyncDropGlueCtorShim(..)
             | InstanceKind::CloneShim(..)
+            // it might seem that we might have non-local codegen here.
+            // but we only ever add this shim in the final crate being linked;
+            // if it appears we know it will end up being codegen'd.
+            | InstanceKind::BacktraceSymbolsShim(..)
             | InstanceKind::FnPtrAddrShim(..) => None,
         }
     }
@@ -367,6 +376,7 @@ impl<'tcx> InstanceKind<'tcx> {
             | InstanceKind::ThreadLocalShim(..)
             | InstanceKind::FnPtrAddrShim(..)
             | InstanceKind::FnPtrShim(..)
+            | InstanceKind::BacktraceSymbolsShim(..)
             | InstanceKind::DropGlue(_, Some(_))
             | InstanceKind::AsyncDropGlueCtorShim(_, Some(_)) => false,
             InstanceKind::ClosureOnceShim { .. }
@@ -449,6 +459,7 @@ pub fn fmt_instance(
         InstanceKind::DropGlue(_, Some(ty)) => write!(f, " - shim(Some({ty}))"),
         InstanceKind::CloneShim(_, ty) => write!(f, " - shim({ty})"),
         InstanceKind::FnPtrAddrShim(_, ty) => write!(f, " - shim({ty})"),
+        InstanceKind::BacktraceSymbolsShim(_, ty) => write!(f, " - shim({ty})"),
         InstanceKind::AsyncDropGlueCtorShim(_, None) => write!(f, " - shim(None)"),
         InstanceKind::AsyncDropGlueCtorShim(_, Some(ty)) => write!(f, " - shim(Some({ty}))"),
     }

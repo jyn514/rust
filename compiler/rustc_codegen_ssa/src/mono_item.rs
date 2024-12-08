@@ -30,8 +30,8 @@ impl<'a, 'tcx: 'a> MonoItemExt<'a, 'tcx> for MonoItem<'tcx> {
         );
 
         match *self {
-            MonoItem::Static(def_id) => {
-                cx.codegen_static(def_id);
+            MonoItem::Static(kind) => {
+                cx.codegen_static(kind);
             }
             MonoItem::GlobalAsm(item_id) => {
                 let item = cx.tcx().hir().item(item_id);

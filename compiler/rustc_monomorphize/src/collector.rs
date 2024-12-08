@@ -216,7 +216,7 @@ use rustc_hir::def_id::{DefId, DefIdMap, LocalDefId};
 use rustc_hir::lang_items::LangItem;
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use rustc_middle::mir::interpret::{AllocId, ErrorHandled, GlobalAlloc, Scalar};
-use rustc_middle::mir::mono::{CollectionMode, InstantiationMode, MonoItem};
+use rustc_middle::mir::mono::{CollectionMode, InstantiationMode, MonoItem, StaticKind};
 use rustc_middle::mir::visit::Visitor as MirVisitor;
 use rustc_middle::mir::{self, Location, MentionedItem, traversal};
 use rustc_middle::query::TyCtxtAt;
@@ -413,8 +413,9 @@ fn collect_items_rec<'tcx>(
     // need to be monomorphized. This is done to ensure that optimizing away function calls does not
     // hide const-eval errors that those calls would otherwise have triggered.
     match starting_item.node {
-        MonoItem::Static(def_id) => {
+        MonoItem::Static(kind) => {
             recursion_depth_reset = None;
+            let def_id = kind.def_id();
 
             // Statics always get evaluated (which is possible because they can't be generic), so for
             // `MentionedItems` collection there's nothing to do here.
@@ -496,7 +497,7 @@ fn collect_items_rec<'tcx>(
                             let instance = Instance::mono(tcx, *def_id);
                             if tcx.should_codegen_locally(instance) {
                                 trace!("collecting static {:?}", def_id);
-                                used_items.push(dummy_spanned(MonoItem::Static(*def_id)));
+                                used_items.push(dummy_spanned(MonoItem::user_static(*def_id)));
                             }
                         }
                         hir::InlineAsmOperand::In { .. }
@@ -740,7 +741,7 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
                 let instance = Instance::mono(self.tcx, def_id);
                 if self.tcx.should_codegen_locally(instance) {
                     trace!("collecting thread-local static {:?}", def_id);
-                    self.used_items.push(respan(span, MonoItem::Static(def_id)));
+                    self.used_items.push(respan(span, MonoItem::user_static(def_id)));
                 }
             }
             _ => { /* not interesting */ }
@@ -800,7 +801,7 @@ impl<'a, 'tcx> MirVisitor<'tcx> for MirUsedCollector<'a, 'tcx> {
                             let instance = Instance::mono(self.tcx, def_id);
                             if self.tcx.should_codegen_locally(instance) {
                                 trace!("collecting asm sym static {:?}", def_id);
-                                self.used_items.push(respan(source, MonoItem::Static(def_id)));
+                                self.used_items.push(respan(source, MonoItem::user_static(def_id)));
                             }
                         }
                         _ => {}
@@ -919,6 +920,9 @@ fn visit_instance_use<'tcx>(
     }
 
     match instance.def {
+        ty::InstanceKind::BacktraceSymbolsShim(..) => {
+            bug!(r"{instance:?} being reified ¯\_(ツ)_/¯");
+        }
         ty::InstanceKind::Virtual(..) | ty::InstanceKind::Intrinsic(_) => {
             if !is_direct_call {
                 bug!("{:?} being reified", instance);
@@ -1169,7 +1173,7 @@ fn collect_alloc<'tcx>(tcx: TyCtxt<'tcx>, alloc_id: AllocId, output: &mut MonoIt
             let instance = Instance::mono(tcx, def_id);
             if tcx.should_codegen_locally(instance) {
                 trace!("collecting static {:?}", def_id);
-                output.push(dummy_spanned(MonoItem::Static(def_id)));
+                output.push(dummy_spanned(MonoItem::user_static(def_id)));
             }
         }
         GlobalAlloc::Memory(alloc) => {
@@ -1424,7 +1428,7 @@ impl<'v> RootCollector<'_, 'v> {
             DefKind::Static { .. } => {
                 let def_id = id.owner_id.to_def_id();
                 debug!("RootCollector: ItemKind::Static({})", self.tcx.def_path_str(def_id));
-                self.output.push(dummy_spanned(MonoItem::Static(def_id)));
+                self.output.push(dummy_spanned(MonoItem::user_static(def_id)));
             }
             DefKind::Const => {
                 // const items only generate mono items if they are
@@ -1517,16 +1521,16 @@ impl<'v> RootCollector<'_, 'v> {
         self.output.push(create_fn_mono_item(self.tcx, start_instance, DUMMY_SP));
 
         // Now create a shim for the backtrace item.
-        let Some(backtrace_item) = self.tcx.lang_items().get(LangItem::BacktraceSkippable) else {
+        let Some(backtrace_item) = self.tcx.lang_items().get(LangItem::BacktraceSkippable)
+        //.and_then(|def| def.as_local())
+        else {
             return;
         };
-        if !backtrace_item.is_local() {
-            return;
-        }
         let span = self.tcx.def_span(backtrace_item);
         // let ty = self.tcx.type_of(backtrace_item).skip_binder();
         // let backtrace_ty = cx.layout_of(ty).llvm_type(&cx);
-        self.output.push(respan(span, MonoItem::Static(backtrace_item)));
+        self.output
+            .push(respan(span, MonoItem::Static(StaticKind::BacktraceSymbolsShim(backtrace_item))));
     }
 }
 
