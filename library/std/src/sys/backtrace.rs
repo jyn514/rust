@@ -58,7 +58,8 @@ extern "Rust" {
     // fn rust_short_backtrace_symbols() -> !;
 
     // #[unsafe(export_name = "__rust_short_backtrace_symbols")]
-    static __rust_short_backtrace_symbols: &'static [BacktraceSkippable];
+    // TODO: should be possible to use normal name mangling here
+    fn __rust_short_backtrace_symbols() -> &'static [BacktraceSkippable];
 }
 
 unsafe fn _print_fmt(fmt: &mut fmt::Formatter<'_>, print_fmt: PrintFmt) -> fmt::Result {

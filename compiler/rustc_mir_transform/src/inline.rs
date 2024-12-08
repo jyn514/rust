@@ -328,6 +328,7 @@ impl<'tcx> Inliner<'tcx> {
             | InstanceKind::CloneShim(..)
             | InstanceKind::ThreadLocalShim(..)
             | InstanceKind::FnPtrAddrShim(..)
+            | InstanceKind::BacktraceSymbolsShim(..)
             | InstanceKind::AsyncDropGlueCtorShim(..) => return Ok(()),
         }
 

@@ -92,7 +92,7 @@ pub(crate) fn mir_callgraph_reachable<'tcx>(
                 | InstanceKind::CloneShim(..) => {}
 
                 // This shim does not call any other functions, thus there can be no recursion.
-                InstanceKind::FnPtrAddrShim(..) => {
+                InstanceKind::FnPtrAddrShim(..) | InstanceKind::BacktraceSymbolsShim(..) => {
                     continue;
                 }
                 InstanceKind::DropGlue(..) | InstanceKind::AsyncDropGlueCtorShim(..) => {

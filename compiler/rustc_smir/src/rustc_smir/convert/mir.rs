@@ -777,7 +777,7 @@ impl<'tcx> Stable<'tcx> for MonoItem<'tcx> {
         use stable_mir::mir::mono::MonoItem as StableMonoItem;
         match self {
             MonoItem::Fn(instance) => StableMonoItem::Fn(instance.stable(tables)),
-            MonoItem::Static(kind) => StableMonoItem::Static(tables.static_def(kind.def_id())),
+            MonoItem::Static(def_id) => StableMonoItem::Static(tables.static_def(*def_id)),
             MonoItem::GlobalAsm(item_id) => StableMonoItem::GlobalAsm(opaque(item_id)),
         }
     }

@@ -34,6 +34,9 @@ fn make_shim<'tcx>(tcx: TyCtxt<'tcx>, instance: ty::InstanceKind<'tcx>) -> Body<
 
     let mut result = match instance {
         ty::InstanceKind::Item(..) => bug!("item {:?} passed to make_shim", instance),
+        ty::InstanceKind::BacktraceSymbolsShim(def_id, ty) => {
+            bug!("todo: build initializer for __rust_short_backtrace_symbols: {ty:?}");
+        }
         ty::InstanceKind::VTableShim(def_id) => {
             let adjustment = Adjustment::Deref { source: DerefSource::MutPtr };
             build_call_shim(tcx, instance, Some(adjustment), CallKind::Direct(def_id))

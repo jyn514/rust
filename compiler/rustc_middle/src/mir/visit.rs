@@ -334,6 +334,7 @@ macro_rules! make_mir_visitor {
                     let location = Location::START;
 
                     self.visit_span($(& $mutability)? *callsite_span);
+
                     let ty::Instance { def: callee_def, args: callee_args } = callee;
                     match callee_def {
                         ty::InstanceKind::Item(_def_id) => {}
