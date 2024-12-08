@@ -139,7 +139,7 @@ impl ModuleConfig {
         let should_emit_obj = sess.opts.output_types.contains_key(&OutputType::Exe)
             || match kind {
                 ModuleKind::Regular => sess.opts.output_types.contains_key(&OutputType::Object),
-                ModuleKind::Allocator => false,
+                ModuleKind::Shim => false,
                 ModuleKind::Metadata => sess.opts.output_types.contains_key(&OutputType::Metadata),
             };
 
@@ -383,7 +383,7 @@ impl<B: WriteBackendMethods> CodegenContext<B> {
         match kind {
             ModuleKind::Regular => &self.regular_module_config,
             ModuleKind::Metadata => &self.metadata_module_config,
-            ModuleKind::Allocator => &self.allocator_module_config,
+            ModuleKind::Shim => &self.allocator_module_config,
         }
     }
 }
@@ -465,7 +465,7 @@ pub(crate) fn start_async_codegen<B: ExtraBackendMethods>(
 
     let regular_config = ModuleConfig::new(ModuleKind::Regular, tcx, no_builtins);
     let metadata_config = ModuleConfig::new(ModuleKind::Metadata, tcx, no_builtins);
-    let allocator_config = ModuleConfig::new(ModuleKind::Allocator, tcx, no_builtins);
+    let allocator_config = ModuleConfig::new(ModuleKind::Shim, tcx, no_builtins);
 
     let (shared_emitter, shared_emitter_main) = SharedEmitter::new();
     let (codegen_worker_send, codegen_worker_receive) = channel();
@@ -845,7 +845,7 @@ pub(crate) fn compute_per_cgu_lto_type(
     // builds we don't actually want to LTO the allocator modules if
     // it shows up. This is due to various linker shenanigans that
     // we'll encounter later.
-    let is_allocator = module_kind == ModuleKind::Allocator;
+    let is_allocator = module_kind == ModuleKind::Shim;
 
     // We ignore a request for full crate graph LTO if the crate type
     // is only an rlib, as there is no full crate graph to process,
@@ -1005,7 +1005,7 @@ fn finish_intra_module_work<B: ExtraBackendMethods>(
 
     if !cgcx.opts.unstable_opts.combine_cgu
         || module.kind == ModuleKind::Metadata
-        || module.kind == ModuleKind::Allocator
+        || module.kind == ModuleKind::Shim
     {
         let module = unsafe { B::codegen(cgcx, dcx, module, module_config)? };
         Ok(WorkItemResult::Finished(module))
@@ -1629,7 +1629,7 @@ fn start_executing_work<B: ExtraBackendMethods>(
                                     assert!(needs_link.is_empty());
                                     compiled_modules.push(compiled_module);
                                 }
-                                ModuleKind::Allocator => {
+                                ModuleKind::Shim => {
                                     assert!(compiled_allocator_module.is_none());
                                     compiled_allocator_module = Some(compiled_module);
                                 }

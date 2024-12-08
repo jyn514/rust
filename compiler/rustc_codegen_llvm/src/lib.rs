@@ -57,6 +57,7 @@ mod abi;
 mod allocator;
 mod asm;
 mod attributes;
+mod backtrace;
 mod base;
 mod builder;
 mod callee;
@@ -121,6 +122,16 @@ impl ExtraBackendMethods for LlvmCodegenBackend {
         unsafe {
             allocator::codegen(tcx, &mut module_llvm, module_name, kind, alloc_error_handler_kind);
         }
+        module_llvm
+    }
+    fn codegen_backtrace_static<'tcx>(
+        &self,
+        tcx: TyCtxt<'tcx>,
+        module_name: &str,
+        items: &[rustc_ast::expand::short_backtrace::BacktraceSkippable],
+    ) -> Self::Module {
+        let mut module_llvm = ModuleLlvm::new_metadata(tcx, module_name);
+        unsafe { backtrace::codegen(tcx, &mut module_llvm, module_name, items) };
         module_llvm
     }
     fn compile_codegen_unit(

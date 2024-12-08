@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use itertools::Itertools;
 use rustc_abi::FIRST_VARIANT;
 use rustc_ast::expand::allocator::{ALLOCATOR_METHODS, AllocatorKind, global_fn_name};
+use rustc_ast::expand::short_backtrace::SKIPPABLE_STATIC_NAME;
 use rustc_attr as attr;
 use rustc_data_structures::fx::{FxHashMap, FxIndexSet};
 use rustc_data_structures::profiling::{get_resident_set_size, print_time_passes_entry};
@@ -47,6 +48,11 @@ use crate::traits::*;
 use crate::{
     CachedModuleCodegen, CompiledModule, CrateInfo, ModuleCodegen, ModuleKind, errors, meth, mir,
 };
+
+// Whether we need to inject list of backtrace items used by the default backtrace printer.
+pub(crate) fn needs_backtrace_shim(tcx: TyCtxt<'_>) -> bool {
+    tcx.lang_items().get(LangItem::BacktraceSkippable).map_or(false, |def_id| def_id.is_local())
+}
 
 pub(crate) fn bin_op_to_icmp_predicate(op: BinOp, signed: bool) -> IntPredicate {
     match (op, signed) {
@@ -664,6 +670,20 @@ pub fn codegen_crate<B: ExtraBackendMethods>(
     let ongoing_codegen =
         start_async_codegen(backend.clone(), tcx, target_cpu, metadata, metadata_module);
 
+    let codegen_shim_module = |llmod_id, kind, module_llvm| {
+        ongoing_codegen.wait_for_signal_to_codegen_item();
+        ongoing_codegen.check_for_errors(tcx.sess);
+
+        // These modules are generally cheap and won't throw off scheduling.
+        let cost = 0;
+        submit_codegened_module_to_llvm(
+            &backend,
+            &ongoing_codegen.coordinator.sender,
+            ModuleCodegen { name: llmod_id, module_llvm, kind },
+            cost,
+        );
+    };
+
     // Codegen an allocator shim, if necessary.
     if let Some(kind) = allocator_kind_for_codegen(tcx) {
         let llmod_id =
@@ -679,17 +699,26 @@ pub fn codegen_crate<B: ExtraBackendMethods>(
             )
         });
 
-        ongoing_codegen.wait_for_signal_to_codegen_item();
-        ongoing_codegen.check_for_errors(tcx.sess);
+        codegen_shim_module(llmod_id, ModuleKind::Shim, module_llvm);
+    }
 
-        // These modules are generally cheap and won't throw off scheduling.
-        let cost = 0;
-        submit_codegened_module_to_llvm(
-            &backend,
-            &ongoing_codegen.coordinator.sender,
-            ModuleCodegen { name: llmod_id, module_llvm, kind: ModuleKind::Allocator },
-            cost,
-        );
+    // Codegen a backtrace shim, if necessary.
+    if needs_backtrace_shim(tcx) {
+        let skippable: Vec<_> = tcx
+            .crates(())
+            .iter()
+            .flat_map(|&cnum| tcx.backtrace_skippable_symbols(cnum))
+            .copied()
+            .collect();
+
+        let llmod_id = cgu_name_builder
+            .build_cgu_name(LOCAL_CRATE, &["crate"], Some("backtrace-items"))
+            .to_string();
+        let module_llvm = tcx.sess.time("write_backtrace_shim", || {
+            backend.codegen_backtrace_static(tcx, &llmod_id, &skippable)
+        });
+
+        codegen_shim_module(llmod_id, ModuleKind::Shim, module_llvm);
     }
 
     // For better throughput during parallel processing by LLVM, we used to sort
@@ -999,6 +1028,12 @@ impl CrateInfo {
                                 SymbolExportKind::Text,
                             )
                         }));
+                    }
+                    if needs_backtrace_shim(tcx) {
+                        linked_symbols.push((
+                            format!("{prefix}{}", global_fn_name(SKIPPABLE_STATIC_NAME)),
+                            SymbolExportKind::Data,
+                        ));
                     }
                 });
         }

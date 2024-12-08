@@ -139,7 +139,7 @@ pub(crate) struct CachedModuleCodegen {
 pub enum ModuleKind {
     Regular,
     Metadata,
-    Allocator,
+    Shim,
 }
 
 bitflags::bitflags! {

@@ -2,6 +2,7 @@ use std::any::Any;
 use std::hash::Hash;
 
 use rustc_ast::expand::allocator::AllocatorKind;
+use rustc_ast::expand::short_backtrace::BacktraceSkippable;
 use rustc_data_structures::fx::FxIndexMap;
 use rustc_data_structures::sync::{DynSend, DynSync};
 use rustc_errors::ErrorGuaranteed;
@@ -110,6 +111,13 @@ pub trait ExtraBackendMethods:
         module_name: &str,
         kind: AllocatorKind,
         alloc_error_handler_kind: AllocatorKind,
+    ) -> Self::Module;
+
+    fn codegen_backtrace_static<'tcx>(
+        &self,
+        tcx: TyCtxt<'tcx>,
+        module_name: &str,
+        items: &[BacktraceSkippable],
     ) -> Self::Module;
 
     /// This generates the codegen unit and returns it along with
