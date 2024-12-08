@@ -627,6 +627,9 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
 
         let foreign_modules = stat!("foreign-modules", || self.encode_foreign_modules());
 
+        let backtrace_skippable_symbols =
+            stat!("backtrace-skippable", || self.encode_backtrace_skippable());
+
         _ = stat!("def-path-table", || self.encode_def_path_table());
 
         // Encode the def IDs of traits, for rustdoc and diagnostics.
@@ -731,6 +734,7 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
                 stripped_cfg_items,
                 native_libraries,
                 foreign_modules,
+                backtrace_skippable_symbols,
                 source_map,
                 traits,
                 impls,
@@ -1838,6 +1842,12 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
         empty_proc_macro!(self);
         let used_libraries = self.tcx.native_libraries(LOCAL_CRATE);
         self.lazy_array(used_libraries.iter())
+    }
+
+    fn encode_backtrace_skippable(&mut self) -> LazyArray<BacktraceSkippable> {
+        empty_proc_macro!(self);
+        let skippable = self.tcx.backtrace_skippable_symbols(LOCAL_CRATE);
+        self.lazy_array(skippable)
     }
 
     fn encode_foreign_modules(&mut self) -> LazyArray<ForeignModule> {

@@ -43,7 +43,78 @@ impl BacktraceLock<'_> {
     }
 }
 
+#[lang = "backtrace_skippable"]
+#[cfg(not(bootstrap))]
+enum BacktraceSkippable {
+  Fn(*const ()),
+  Module(&'static str),
+  SkipAllStart(*const ()),
+  SkipAllEnd(*const ()),
+}
+
+#[cfg(not(bootstrap))]
+extern "Rust" {
+    // #[lang = "short_backtrace_syms"]
+    // fn rust_short_backtrace_symbols() -> !;
+
+    // #[unsafe(export_name = "rust_short_backtrace_symbols")]
+    static rust_short_backtrace_symbols: &'static [BacktraceSkippable];
+}
+
 unsafe fn _print_fmt(fmt: &mut fmt::Formatter<'_>, print_fmt: PrintFmt) -> fmt::Result {
+    use core::ops::ControlFlow;
+
+    #[cfg(not(bootstrap))]
+    fn should_print(frame: &backtrace_rs::Frame, symbol: &backtrace_rs::Symbol, print: &mut bool, omitted_count: &mut usize) -> ControlFlow<()> {
+        let frame_addr = frame.symbol_address() as *const ();
+        // SAFETY: this symbol is private and anyone who can read or write it is already doing massive crimes.
+        // SAFETY: we know that *we* never write to this symbol, so reading it is ok, even from multiple threads.
+        for item in unsafe { rust_short_backtrace_symbols } {
+            match *item {
+                BacktraceSkippable::Fn(addr) => if frame_addr == addr { return ControlFlow::Break(()) },
+                BacktraceSkippable::SkipAllStart(addr) => if frame_addr == addr {
+                    *print = false;
+                    return ControlFlow::Break(())
+                }
+                BacktraceSkippable::SkipAllEnd(addr) => if frame_addr == addr {
+                    *print = true;
+                }
+                BacktraceSkippable::Module(mod_) => {
+                    if let Some(sym) = symbol.name().and_then(|s| s.as_str()) {
+                        // NOTE: assumes rustc has pre-mangled `mod_` for us
+                        if sym.contains(mod_) {
+                            return ControlFlow::Break(());
+                        }
+                    }
+                }
+            }
+        }
+        if !*print {
+            *omitted_count += 1;
+        }
+        ControlFlow::Continue(())
+    }
+
+    #[cfg(bootstrap)]
+    fn should_print(_: &backtrace_rs::Frame, symbol: &backtrace_rs::Symbol, print: &mut bool, omitted_count: &mut usize) -> ControlFlow<()> {
+        // `__rust_end_short_backtrace` means we are done hiding symbols
+        // for now. Print until we see `__rust_begin_short_backtrace`.
+        if let Some(sym) = symbol.name().and_then(|s| s.as_str()) {
+            if sym.contains("__rust_end_short_backtrace") {
+                *print = true;
+                return ControlFlow::Break(());
+            }
+            if *print && sym.contains("__rust_begin_short_backtrace") {
+                *print = false;
+                return ControlFlow::Break(());
+            }
+            if !*print {
+                *omitted_count += 1;
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
     // Always 'fail' to get the cwd when running under Miri -
     // this allows Miri to display backtraces in isolation mode
     let cwd = if !cfg!(miri) { env::current_dir().ok() } else { None };
@@ -72,21 +143,10 @@ unsafe fn _print_fmt(fmt: &mut fmt::Formatter<'_>, print_fmt: PrintFmt) -> fmt::
             backtrace_rs::resolve_frame_unsynchronized(frame, |symbol| {
                 hit = true;
 
-                // `__rust_end_short_backtrace` means we are done hiding symbols
-                // for now. Print until we see `__rust_begin_short_backtrace`.
                 if print_fmt == PrintFmt::Short {
-                    if let Some(sym) = symbol.name().and_then(|s| s.as_str()) {
-                        if sym.contains("__rust_end_short_backtrace") {
-                            print = true;
-                            return;
-                        }
-                        if print && sym.contains("__rust_begin_short_backtrace") {
-                            print = false;
-                            return;
-                        }
-                        if !print {
-                            omitted_count += 1;
-                        }
+                    match should_print(frame, symbol, &mut print, &mut omitted_count) {
+                        ControlFlow::Break(()) => return,
+                        ControlFlow::Continue(()) => (),
                     }
                 }
 

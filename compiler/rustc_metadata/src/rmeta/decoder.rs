@@ -1463,6 +1463,10 @@ impl<'a> CrateMetadataRef<'a> {
         self.root.foreign_modules.decode((self, sess))
     }
 
+    fn get_backtrace_skippable<'tcx>(self, tcx: TyCtxt<'tcx>) -> &'tcx [BacktraceSkippable] {
+        tcx.arena.alloc_from_iter(self.root.backtrace_skippable_symbols.decode((self, tcx.sess)))
+    }
+
     fn get_dylib_dependency_formats<'tcx>(
         self,
         tcx: TyCtxt<'tcx>,

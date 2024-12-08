@@ -18,6 +18,7 @@
 use rustc_middle::query::Providers;
 
 pub mod abi_test;
+mod backtrace_skippable;
 mod check_attr;
 mod check_const;
 pub mod dead;
@@ -42,6 +43,7 @@ mod weak_lang_items;
 rustc_fluent_macro::fluent_messages! { "../messages.ftl" }
 
 pub fn provide(providers: &mut Providers) {
+    backtrace_skippable::provide(providers);
     check_attr::provide(providers);
     check_const::provide(providers);
     dead::provide(providers);

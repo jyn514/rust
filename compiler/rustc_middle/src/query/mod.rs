@@ -14,6 +14,7 @@ use std::sync::Arc;
 use rustc_arena::TypedArena;
 use rustc_ast::expand::StrippedCfgItem;
 use rustc_ast::expand::allocator::AllocatorKind;
+use rustc_ast::expand::short_backtrace::BacktraceSkippable;
 use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::{FxIndexMap, FxIndexSet};
 use rustc_data_structures::sorted_map::SortedMap;
@@ -1566,6 +1567,11 @@ rustc_queries! {
     query symbol_mangling_version(_: CrateNum) -> SymbolManglingVersion {
         fatal_cycle
         desc { "getting a crate's symbol mangling version" }
+        separate_provide_extern
+    }
+
+    query backtrace_skippable_symbols(cnum: CrateNum) -> &'tcx [BacktraceSkippable] {
+        desc { "getting the items in a crate that can be skipped for short backtraces" }
         separate_provide_extern
     }
 
