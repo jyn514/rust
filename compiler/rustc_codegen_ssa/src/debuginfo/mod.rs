@@ -11,7 +11,7 @@ mod short_backtraces {
     use rustc_middle::middle::codegen_fn_attrs::SkipShortBacktrace;
 
     // This is effectively public API. Don't change it.
-    pub const DW_AT_short_backtrace: u16 = 0x3c00;
+    pub const DW_AT_short_backtrace: u16 = 0x3e0d;
     pub const DW_FORM_short_backtrace: u16 = gimli::constants::DW_FORM_data1.0;
 
     #[allow(non_snake_case)]
