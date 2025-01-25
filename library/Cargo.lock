@@ -114,7 +114,6 @@ dependencies = [
 [[package]]
 name = "gimli"
 version = "0.31.1"
-source = "git+https://github.com/jyn514/gimli?branch=shared-attrs#91a5d4e468acbec55ed7d43d9c3204e946db0463"
 dependencies = [
  "compiler_builtins",
  "rustc-std-workspace-alloc",
