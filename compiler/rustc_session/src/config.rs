@@ -1927,6 +1927,18 @@ pub fn parse_crate_edition(early_dcx: &EarlyDiagCtxt, matches: &getopts::Matches
     edition
 }
 
+// fn check_unstable_options(
+//     early_dcx: &EarlyDiagCtxt,
+//     unstable_opts: &UnstableOptions,
+//     format: ErrorOutputType,
+// ) {
+//     let Some(allowed) = unstable_opts.allow_features else {
+//         return;
+//     };
+//     for opt in unstable_opts {
+//     }
+// }
+
 fn check_error_format_stability(
     early_dcx: &EarlyDiagCtxt,
     unstable_opts: &UnstableOptions,
@@ -2553,6 +2565,15 @@ pub fn build_session_options(early_dcx: &mut EarlyDiagCtxt, matches: &getopts::M
         ));
     }
 
+    /* here*/
+    // check_allow_features(early_dcx, &unstable_opts, error_format);
+    // unstable_opt
+    // if !allowed.split(',').any(|f| f == opt.name) {
+    //     disallowed_by_flag += 1;
+    //     let msg = format!("the option `{}` is not in the list of allowed features", opt.name);
+    //     let _ = early_dcx.early_err(msg);
+    // }
+
     let prints = collect_print_requests(early_dcx, &mut cg, &unstable_opts, matches);
 
     let cg = cg;
@@ -2778,9 +2799,27 @@ pub mod nightly_options {
         matches: &getopts::Matches,
         flags: &[RustcOptGroup],
     ) {
-        let has_z_unstable_option = matches.opt_strs("Z").iter().any(|x| *x == "unstable-options");
-        let really_allows_unstable_options = match_is_nightly_build(matches);
+        let z_flags = matches.opt_strs("Z");
+        let has_z_unstable_option = z_flags.iter().any(|x| *x == "unstable-options");
+        let allow_features = z_flags.iter().find_map(|x| x.strip_prefix("allow-features="));
+        let is_nightly = match_is_nightly_build(matches);
         let mut nightly_options_on_stable = 0;
+        let mut disallowed_by_flag = 0;
+
+        if let Some(allowed) = allow_features {
+            for z_flag in matches.opt_strs("Z") {
+                let z_name = z_flag.split('=').next().unwrap_or(&z_flag);
+                if z_name == "allow-features" {
+                    continue;
+                }
+                if allowed.split(',').any(|f| f == z_name) {
+                    continue;
+                }
+                disallowed_by_flag += 1;
+                let msg = format!("the option `-Z {z_name}` is not in the list of allowed features");
+                let _ = early_dcx.early_err(msg);
+            }
+        }
 
         for opt in flags.iter() {
             if opt.stability == OptionStability::Stable {
@@ -2796,7 +2835,15 @@ pub mod nightly_options {
                     opt.name
                 ));
             }
-            if really_allows_unstable_options {
+            if is_nightly {
+                let Some(allowed) = &allow_features else {
+                    continue;
+                };
+                if !allowed.split(',').any(|f| f == opt.name) {
+                    disallowed_by_flag += 1;
+                    let msg = format!("the option `{}` is not in the list of allowed features", opt.name);
+                    let _ = early_dcx.early_err(msg);
+                }
                 continue;
             }
             match opt.stability {
@@ -2820,6 +2867,14 @@ pub mod nightly_options {
             early_dcx.early_fatal(format!(
                 "{} nightly option{} were parsed",
                 nightly_options_on_stable,
+                if nightly_options_on_stable > 1 { "s" } else { "" }
+            ));
+        }
+        if disallowed_by_flag > 0 {
+            early_dcx.early_note(format!("disallowed by `-Z allow-features={}`", allow_features.unwrap()));
+            early_dcx.early_fatal(format!(
+                "{} disallowed option{} were parsed",
+                disallowed_by_flag,
                 if nightly_options_on_stable > 1 { "s" } else { "" }
             ));
         }

@@ -1198,6 +1198,7 @@ pub fn handle_options(early_dcx: &EarlyDiagCtxt, args: &[String]) -> Option<geto
     // * If `-Z unstable-options` wasn't passed (and we're not a -Z option
     //   ourselves), then we require the `-Z unstable-options` flag to unlock
     //   this option that was passed.
+    // * If `-Z allow-features` was passed, require all unstable options to be listed there.
     // * If we're a nightly compiler, then unstable options are now unlocked, so
     //   we're good to go.
     // * Otherwise, if we're an unstable option then we generate an error
