@@ -1,0 +1,2 @@
+error: unstable option `allow-features` requires a comma-separated list of strings (Z allow-features=<value>)
+

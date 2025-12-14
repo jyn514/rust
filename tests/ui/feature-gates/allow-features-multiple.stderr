@@ -1,0 +1,15 @@
+error[E0725]: the feature `lang_items` is not in the list of allowed features
+  --> $DIR/allow-features-multiple.rs:2:12
+   |
+LL | #![feature(lang_items, rustc_private)]
+   |            ^^^^^^^^^^
+
+error[E0725]: the feature `rustc_private` is not in the list of allowed features
+  --> $DIR/allow-features-multiple.rs:2:24
+   |
+LL | #![feature(lang_items, rustc_private)]
+   |                        ^^^^^^^^^^^^^
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0725`.
