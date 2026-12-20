@@ -763,6 +763,9 @@ enum class LLVMRustDISPFlags : uint32_t {
   SPFlagDefinition = (1 << 3),
   SPFlagOptimized = (1 << 4),
   SPFlagMainSubprogram = (1 << 5),
+#ifdef LLVM_RUSTLLVM
+  SPFlagSkipShortBacktrace = (1 << 12),
+#endif
   // Do not add values that are not supported by the minimum LLVM
   // version we support! see llvm/include/llvm/IR/DebugInfoFlags.def
   // (In LLVM < 8, createFunction supported these as separate bool arguments.)
@@ -821,33 +824,6 @@ static DISubprogram::DISPFlags fromRust(LLVMRustDISPFlags SPFlags) {
 
   return Result;
 }
-
-#ifdef LLVM_RUSTLLVM
-// These values **must** match debuginfo::ShortBacktrace! They also *happen*
-// to match LLVM, but that isn't required as we do giant sets of
-// matching below. The value shouldn't be directly passed to LLVM.
-enum class LLVMRustShortBacktrace {
-  SkipFrame,
-  StartShortBacktrace,
-  EndShortBacktrace,
-  None,
-};
-
-static std::optional<ShortBacktraceAttr> shortBacktraceFromRust(LLVMRustShortBacktrace backtrace) {
-  switch (backtrace) {
-    case LLVMRustShortBacktrace::SkipFrame:
-      return ShortBacktraceAttr::SkipFrame;
-    case LLVMRustShortBacktrace::StartShortBacktrace:
-      return ShortBacktraceAttr::StartShortBacktrace;
-    case LLVMRustShortBacktrace::EndShortBacktrace:
-      return ShortBacktraceAttr::EndShortBacktrace;
-    case LLVMRustShortBacktrace::None:
-      return std::nullopt;
-    default:
-      report_fatal_error("bad ShortBacktraceAttr.");
-  }
-}
-#endif
 
 enum class LLVMRustDebugEmissionKind {
   NoDebug,
@@ -1043,9 +1019,6 @@ extern "C" LLVMMetadataRef LLVMRustDIBuilderCreateFunction(
     size_t NameLen, const char *LinkageName, size_t LinkageNameLen,
     LLVMMetadataRef File, unsigned LineNo, LLVMMetadataRef Ty,
     unsigned ScopeLine, LLVMRustDIFlags Flags, LLVMRustDISPFlags SPFlags,
-#ifdef LLVM_RUSTLLVM
-    LLVMRustShortBacktrace shortBacktrace,
-#endif
     LLVMValueRef MaybeFn, LLVMMetadataRef TParam, LLVMMetadataRef Decl) {
   DITemplateParameterArray TParams =
       DITemplateParameterArray(unwrap<MDTuple>(TParam));
@@ -1055,9 +1028,6 @@ extern "C" LLVMMetadataRef LLVMRustDIBuilderCreateFunction(
       unwrapDI<DIScope>(Scope), StringRef(Name, NameLen),
       StringRef(LinkageName, LinkageNameLen), unwrapDI<DIFile>(File), LineNo,
       unwrapDI<DISubroutineType>(Ty), ScopeLine, llvmFlags, llvmSPFlags,
-#ifdef LLVM_RUSTLLVM
-      shortBacktraceFromRust(shortBacktrace),
-#endif
       TParams, unwrapDIPtr<DISubprogram>(Decl));
   if (MaybeFn)
     unwrap<Function>(MaybeFn)->setSubprogram(Sub);
@@ -1069,9 +1039,6 @@ extern "C" LLVMMetadataRef LLVMRustDIBuilderCreateMethod(
     size_t NameLen, const char *LinkageName, size_t LinkageNameLen,
     LLVMMetadataRef File, unsigned LineNo, LLVMMetadataRef Ty,
     LLVMRustDIFlags Flags, LLVMRustDISPFlags SPFlags,
-#ifdef LLVM_RUSTLLVM
-    LLVMRustShortBacktrace shortBacktrace,
-#endif
     LLVMMetadataRef TParam) {
   DITemplateParameterArray TParams =
       DITemplateParameterArray(unwrap<MDTuple>(TParam));
@@ -1083,9 +1050,6 @@ extern "C" LLVMMetadataRef LLVMRustDIBuilderCreateMethod(
       unwrapDI<DISubroutineType>(Ty), 0, 0,
       nullptr, // VTable params aren't used
       llvmFlags, llvmSPFlags,
-#ifdef LLVM_RUSTLLVM
-      shortBacktraceFromRust(shortBacktrace),
-#endif
       TParams);
   return wrap(Sub);
 }

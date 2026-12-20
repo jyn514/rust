@@ -14,6 +14,7 @@ use rustc_data_structures::sync::Lrc;
 use rustc_data_structures::unord::UnordMap;
 use rustc_hir::def_id::{DefId, DefIdMap};
 use rustc_index::IndexVec;
+use rustc_middle::middle::codegen_fn_attrs::SkipShortBacktrace;
 use rustc_middle::mir;
 use rustc_middle::ty::layout::{HasTypingEnv, LayoutOf};
 use rustc_middle::ty::{self, GenericArgsRef, Instance, Ty, TypeVisitableExt};
@@ -34,7 +35,7 @@ use crate::common::{AsCCharPtr, CodegenCx};
 use crate::llvm;
 use crate::llvm::debuginfo::{
     DIArray, DIBuilder, DIFile, DIFlags, DILexicalBlock, DILocation, DISPFlags, DIScope, DIType,
-    DIVariable, ShortBacktraceKind,
+    DIVariable,
 };
 use crate::value::Value;
 
@@ -383,8 +384,11 @@ impl<'ll, 'tcx> DebugInfoCodegenMethods<'tcx> for CodegenCx<'ll, 'tcx> {
                 tcx.opt_item_name(instance.def_id())
                     .map_or_else(|| tcx.def_path_str(instance.def_id()), |s| s.to_string())
             );
+            if !matches!(s, SkipShortBacktrace::ThisFrameOnly) {
+                unimplemented!("rustc_start/end_short_backtrace");
+            }
+            spflags |= DISPFlags::SPFlagSkipShortBacktrace;
         }
-        let skip = ShortBacktraceKind::from_generic(skip);
 
         // When we're adding a method to a type DIE, we only want a DW_AT_declaration there, because
         // LLVM LTO can't unify type definitions when a child DIE is a full subprogram definition.
@@ -403,7 +407,6 @@ impl<'ll, 'tcx> DebugInfoCodegenMethods<'tcx> for CodegenCx<'ll, 'tcx> {
                 function_type_metadata,
                 flags,
                 spflags & !DISPFlags::SPFlagDefinition,
-                skip,
                 template_parameters,
             )
         });
@@ -422,7 +425,6 @@ impl<'ll, 'tcx> DebugInfoCodegenMethods<'tcx> for CodegenCx<'ll, 'tcx> {
                 scope_line,
                 flags,
                 spflags,
-                skip,
                 maybe_definition_llfn,
                 template_parameters,
                 decl,

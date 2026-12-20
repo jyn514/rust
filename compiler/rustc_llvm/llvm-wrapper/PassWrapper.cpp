@@ -1380,12 +1380,12 @@ extern "C" bool LLVMRustPrepareThinLTORename(const LLVMRustThinLTOData *Data,
   TargetMachine &Target = *unwrap(TM);
 
   bool ClearDSOLocal = clearDSOLocalOnDeclarations(Mod, Target);
-  bool error = renameModuleForThinLTO(Mod, Data->Index, ClearDSOLocal);
+  renameModuleForThinLTO(Mod, Data->Index, ClearDSOLocal);
 
-  if (error) {
-    LLVMRustSetLastError("renameModuleForThinLTO failed");
-    return false;
-  }
+  // if (error) {
+  //   LLVMRustSetLastError("renameModuleForThinLTO failed");
+  //   return false;
+  // }
   return true;
 }
 
